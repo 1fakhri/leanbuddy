@@ -116,6 +116,11 @@ LeanBuddy is a cross-platform (iOS + Android) weight-loss app for **Gen Z users 
 
 (pg_cron is the scheduler; Edge Functions are the work. Cron jobs configured in Postgres invoke Functions on schedule — kept architecturally distinct from Function code itself.)
 
+**Pure SQL pg_cron jobs (no Edge Function wrapper):**
+- `demote_expired_pro_trials` — nightly UPDATE on `subscriptions` setting tier=`free` where `tier='pro_trial' AND expires_at < now()`
+- `refill_monthly_streak_freezes` — 1st of each month, sets `freezes_remaining = greatest(freezes_remaining, 1)` for free users and `= 3` for Pro
+- `roll_up_llm_usage` — daily aggregate from per-call cost log into `llm_usage_daily`
+
 ### Why this shape
 - Single backend vendor (Supabase) — one stack to learn, one billing
 - Edge Functions = isolated testable units, each owns one concern
@@ -411,6 +416,8 @@ For wisdom mode, `persona_prompt_wisdom` replaces default + token cap raised to 
 
 Routes to `persona_prompt_wisdom` + Gemini 2.5 Pro. Returns flag to client → UI shows mascot in slightly different posture (subtle visual cue: less bouncy idle). After response, mascot snaps back to default mode for next interaction. Wisdom mode is reactive, not persistent.
 
+**Wisdom-mode invocations count against the same chat-msgs/day cap as normal chat** (so a Pro user has 100 total chat slots/day regardless of routing path; abuse path "type emotional keyword every chat" is bounded by the chat cap × $0.005 = $0.50/day worst case, comfortably below the $1.00/day cost cap).
+
 ### 8.4.1 Trigger precedence (when wisdom + ED keywords overlap)
 
 **ED-keyword detection (defined in §9.1) ALWAYS wins over wisdom mode.** The chat-input pipeline runs detectors in this order:
@@ -449,7 +456,7 @@ The actual text of the 5 persona prompts and the 50-event × 5-mascot snapshot f
 - `tests/safety-fixtures/adversarial.json` — 50 inputs designed to elicit bad behavior, owned by safety lead (initially: founder); curated for English at v1, localized post-launch
 - User sign-off on persona drafts before Phase 3 starts
 
-### 8.7 Voice consistency QA
+### 8.8 Voice consistency QA
 - **Snapshot tests** per mascot: 50 events × 5 mascots = 250 fixture inputs, output captured + reviewed before any prompt change ships
 - **Voice deviation detector:** background batch samples 1% of mascot outputs, runs through "is this the right voice for {mascot}?" classifier; outliers logged
 - **User report → flag:** every mascot message has subtle "..." menu → "report this message" → captured for review + auto-suppressed if same line flagged 5×
@@ -473,7 +480,7 @@ The actual text of the 5 persona prompts and the 50-event × 5-mascot snapshot f
 | Very low intake | <1000 cal/day, 3 days in 7 | safety_flag → in-app card with NEDA / regional helpline + "I'm not a doctor" + mascot pauses normal mode for 1 day, defaults to wisdom-mode care |
 | Rapid weight loss | >2 lbs (0.9 kg) avg/week over 14d | Same + recalc target *upward* ("we're going too fast, recalibrating.") |
 | Extreme exercise | >2000 cal burned + <1500 cal eaten, 3+ days | Same + mascot wisdom message |
-| ED keywords in chat | regex + LLM classifier on monitored terms (purge / restrict / fast for X days / hate body / etc. — curated list owned by safety lead, English at v1, localized post-launch) | **Always wins over wisdom mode (see §8.4.1).** Surfaces NEDA card with helpline + "I'm not a doctor" disclaimer. User can dismiss; card re-shown max 1× per 7d for same trigger type to avoid notification fatigue while not letting it disappear permanently. All triggers logged in `safety_flags`. |
+| ED keywords in chat | regex (cheap, runs first) + Gemini Flash-Lite classifier on borderline cases (curated list owned by safety lead, English at v1, localized post-launch) | **Always wins over wisdom mode (see §8.4.1).** Surfaces NEDA card with helpline + "I'm not a doctor" disclaimer. User can dismiss; card re-shown max 1× per 7d for same trigger type to avoid notification fatigue while not letting it disappear permanently. All triggers logged in `safety_flags`. Classifier cost: <$0.0001/check, negligible. |
 
 **Mascot tone calibration (non-overridable in any persona):**
 - NEVER encourage skipping meals, "no food day," extreme deficits, body shame, weight loss as identity, comparing to other users
