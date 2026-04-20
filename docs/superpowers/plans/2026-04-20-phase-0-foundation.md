@@ -29,7 +29,10 @@ Before this plan starts, the following accounts/tools must be ready. None of thi
 9. **Local dev tools installed:**
    - Node 20+ LTS
    - pnpm 9+ (`npm install -g pnpm`)
-   - Supabase CLI (`brew install supabase/tap/supabase` on Mac, `scoop install supabase` on Windows)
+   - Supabase CLI:
+     - **macOS:** `brew install supabase/tap/supabase`
+     - **Windows:** Either `scoop install supabase` (after installing Scoop), OR download from https://github.com/supabase/cli/releases (recommended — fewer prereqs)
+     - **All platforms (fallback):** `pnpm dlx supabase` works without global install
    - Docker Desktop (for local Supabase)
    - Xcode 15+ (Mac only — for iOS builds)
    - Android Studio + Android SDK (for Android builds)
@@ -99,7 +102,7 @@ leanbuddy/
 │       └── tsconfig.json
 ├── supabase/
 │   ├── migrations/
-│   │   ├── 20260420000000_initial_schema.sql   # All 15 tables from spec §6
+│   │   ├── 20260420000000_initial_schema.sql   # All 20 tables from spec §6
 │   │   ├── 20260420000001_rls_policies.sql     # RLS on every table
 │   │   └── 20260420000002_pg_cron_jobs.sql     # 3 pure-SQL cron jobs from spec §4
 │   ├── functions/
@@ -200,7 +203,7 @@ Create `tsconfig.base.json`:
 
 - [ ] **Step 5: Create README.md skeleton**
 
-```markdown
+````markdown
 # LeanBuddy
 
 Cross-platform Gen Z weight-loss app with multi-mascot AI personalities.
@@ -225,7 +228,9 @@ cd apps/mobile && pnpm dev
 
 - `docs/superpowers/specs/` — Design specs
 - `docs/superpowers/plans/` — Implementation plans
-```
+````
+
+(Outer fence uses 4 backticks so the inner fenced code block renders correctly on GitHub.)
 
 - [ ] **Step 6: Install root dependencies**
 
@@ -837,12 +842,14 @@ git add supabase/
 git commit -m "chore(supabase): init local Supabase project with auth providers configured"
 ```
 
-### Task 7: Create initial schema migration (all 15 tables)
+### Task 7: Create initial schema migration (all 20 tables)
 
 **Files:**
 - Create: `supabase/migrations/20260420000000_initial_schema.sql`
 
 This task is large — it materializes the entire data model from spec §6 in one migration. Splitting per-table makes review harder than one well-organized file.
+
+(Spec §6 narrative says "14 tables" but actually lists 20 once you count: users, profiles, notification_preferences, mascot_state, meals, exercises, weights, health_sync_log, daily_quests, quest_completions, streaks, streak_freeze_log, level_thresholds, mascot_chat_messages, cached_mascot_reactions, calorie_targets, weekly_insights, safety_flags, subscriptions, llm_usage_daily. Spec count statement is off — the actual list is the source of truth.)
 
 - [ ] **Step 1: Generate the migration file**
 
@@ -1152,7 +1159,7 @@ Expected: `db reset` re-runs all migrations cleanly. CLI shows no errors. Tables
 - [ ] **Step 4: Generate types from local schema**
 
 Run: `pnpm supabase:gen-types`
-Expected: `packages/shared/src/types/database.ts` is overwritten with the generated TypeScript types for all 15 tables.
+Expected: `packages/shared/src/types/database.ts` is overwritten with the generated TypeScript types for all 20 tables.
 
 - [ ] **Step 5: Verify types compile**
 
@@ -1314,34 +1321,79 @@ CREATE POLICY cached_mascot_reactions_select_all ON public.cached_mascot_reactio
   FOR SELECT TO authenticated USING (TRUE);
 ```
 
-- [ ] **Step 3: Apply and re-test**
+- [ ] **Step 3: Append a `handle_new_user()` trigger to seed companion tables on signup**
+
+This fixes a gap: when Supabase Auth creates a new `auth.users` row, our `public.users` row needs to be created (currently done client-side in auth flow Task 13/14, but that's race-prone if the client crashes after auth but before the row write). Better: a Postgres trigger handles it server-side, and seeds the companion tables (`mascot_state`, `streaks`, `subscriptions`, `notification_preferences`) so cron jobs and future RLS policies have rows to operate on.
+
+Append to the same `20260420000001_rls_policies.sql` migration (after the policies):
+
+```sql
+-- ---------------------------------------------------------------------------
+-- handle_new_user trigger: seeds public.users + companion rows on signup.
+-- Client-side upsert in auth flow remains as a defense-in-depth + provides
+-- email_is_relay flag (which the trigger can't infer from auth.users alone).
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  -- Insert the public.users shadow row (idempotent). auth_provider may be
+  -- updated by the client's upsert with the actual provider value.
+  INSERT INTO public.users (id, email, auth_provider)
+  VALUES (
+    NEW.id,
+    NEW.email,
+    COALESCE(NEW.raw_app_meta_data->>'provider', 'apple')
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Seed companion tables.
+  INSERT INTO public.mascot_state (user_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+  INSERT INTO public.streaks (user_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+  INSERT INTO public.subscriptions (user_id, tier) VALUES (NEW.id, 'free') ON CONFLICT DO NOTHING;
+  INSERT INTO public.notification_preferences (user_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+```
+
+- [ ] **Step 4: Apply and re-test**
 
 Run: `supabase db reset`
-Expected: Both migrations apply cleanly.
+Expected: Both migrations apply cleanly. Trigger registered.
 
-- [ ] **Step 4: Quick smoke check via Supabase Studio**
+- [ ] **Step 5: Smoke check via Supabase Studio**
 
 Open http://localhost:54323 → Authentication → Add user (any email/password). Note the UUID.
 
-In SQL Editor, run as the new user (use the user impersonation feature):
+In SQL Editor (as service role / admin):
 ```sql
-SELECT * FROM public.users;
+SELECT * FROM public.users WHERE id = '<UUID>';
+SELECT * FROM public.mascot_state WHERE user_id = '<UUID>';
+SELECT * FROM public.streaks WHERE user_id = '<UUID>';
+SELECT * FROM public.subscriptions WHERE user_id = '<UUID>';
+SELECT * FROM public.notification_preferences WHERE user_id = '<UUID>';
 ```
-Expected: empty result (no row inserted yet — that happens in auth flow Task 11).
+Expected: 1 row in each (trigger fired).
 
-Try `SELECT * FROM public.level_thresholds;` — should return 50 rows (the seed data).
+`SELECT * FROM public.level_thresholds;` — should return 50 rows (seed data from migration 1).
 
-Try inserting cross-user row to verify RLS:
-```sql
-INSERT INTO public.profiles (user_id, age) VALUES ('00000000-0000-0000-0000-000000000000', 25);
-```
-Expected: Permission denied / 0 rows affected (RLS blocks).
+(RLS cross-user verification deferred to Task 23 Step 6 with real auth — local Supabase Studio's user impersonation is awkward for this.)
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add supabase/migrations/
-git commit -m "feat(supabase): add RLS policies — users access only their own rows"
+git commit -m "feat(supabase): add RLS policies + handle_new_user trigger seeding companion tables"
 ```
 
 ### Task 9: Create pure-SQL pg_cron jobs migration
@@ -1452,7 +1504,7 @@ Run: `pnpm supabase:gen-types`
 - [ ] **Step 2: Verify types compile across packages**
 
 Run: `pnpm typecheck`
-Expected: All packages pass; the generated types include all 15 tables.
+Expected: All packages pass; the generated types include all 20 tables.
 
 - [ ] **Step 3: Commit**
 
@@ -1465,6 +1517,127 @@ git commit -m "chore(shared): regenerate database types after schema migrations"
 
 ## Chunk 3 — Auth flow (Apple + Google sign-in)
 
+### Task 10.5: Configure Vitest for React Native testing
+
+**Why this exists:** Vitest defaults to Node environment and can't resolve `react-native` imports. We need to explicitly mock RN modules and use a happy-dom environment for component tests. Without this, `pnpm test` will fail in CI on the first PR.
+
+**Files:**
+- Create: `apps/mobile/vitest.config.ts`
+- Create: `apps/mobile/tests/setup.ts`
+- Modify: `apps/mobile/package.json` (devDependencies)
+
+- [ ] **Step 1: Install Vitest dependencies**
+
+Run from `apps/mobile`:
+```bash
+pnpm add -D happy-dom react-test-renderer @types/react-test-renderer
+```
+
+- [ ] **Step 2: Create vitest config**
+
+Create `apps/mobile/vitest.config.ts`:
+```typescript
+import { defineConfig } from 'vitest/config'
+import path from 'node:path'
+
+export default defineConfig({
+  test: {
+    environment: 'happy-dom',
+    globals: true,
+    setupFiles: ['./tests/setup.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
+    server: {
+      deps: {
+        inline: ['react-native', 'expo-modules-core'],
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+      // Stub native-only modules at test time
+      'react-native': path.resolve(__dirname, './tests/mocks/react-native.ts'),
+      'expo-apple-authentication': path.resolve(
+        __dirname,
+        './tests/mocks/expo-apple-authentication.ts',
+      ),
+      '@react-native-google-signin/google-signin': path.resolve(
+        __dirname,
+        './tests/mocks/google-signin.ts',
+      ),
+      '@react-native-async-storage/async-storage': path.resolve(
+        __dirname,
+        './tests/mocks/async-storage.ts',
+      ),
+    },
+  },
+})
+```
+
+- [ ] **Step 3: Create setup file**
+
+Create `apps/mobile/tests/setup.ts`:
+```typescript
+import '@testing-library/react-native/extend-expect'
+```
+
+- [ ] **Step 4: Create mock files**
+
+Create `apps/mobile/tests/mocks/react-native.ts`:
+```typescript
+// Minimal RN surface for tests — extend as needed.
+export const Platform = { OS: 'ios', select: <T>(o: { ios?: T; android?: T; default?: T }) => o.ios ?? o.default }
+export const View = ({ children }: { children?: unknown }) => children as never
+export const Text = ({ children }: { children?: unknown }) => children as never
+export const useColorScheme = () => 'light' as const
+```
+
+Create `apps/mobile/tests/mocks/expo-apple-authentication.ts`:
+```typescript
+export const AppleAuthenticationScope = { FULL_NAME: 0, EMAIL: 1 }
+export const AppleAuthenticationButtonType = { SIGN_IN: 0 }
+export const AppleAuthenticationButtonStyle = { BLACK: 0 }
+export const signInAsync = async () => ({ identityToken: 'mock-token', email: 'mock@example.com', fullName: { givenName: 'Mock' } })
+export const AppleAuthenticationButton = () => null
+```
+
+Create `apps/mobile/tests/mocks/google-signin.ts`:
+```typescript
+export const GoogleSignin = {
+  configure: () => undefined,
+  hasPlayServices: async () => true,
+  signIn: async () => ({ type: 'success', data: { idToken: 'mock-id-token' } }),
+}
+export const statusCodes = { SIGN_IN_CANCELLED: 'cancelled' }
+export const isErrorWithCode = (e: unknown): e is { code: string } =>
+  typeof e === 'object' && e !== null && 'code' in e
+```
+
+Create `apps/mobile/tests/mocks/async-storage.ts`:
+```typescript
+const store = new Map<string, string>()
+export default {
+  getItem: async (k: string) => store.get(k) ?? null,
+  setItem: async (k: string, v: string) => { store.set(k, v) },
+  removeItem: async (k: string) => { store.delete(k) },
+  clear: async () => { store.clear() },
+}
+```
+
+- [ ] **Step 5: Verify config loads (no tests yet — that's Task 11)**
+
+Run from `apps/mobile`: `pnpm test`
+Expected: "No test files found, exiting with code 0" or similar — confirms Vitest itself runs.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add apps/mobile/
+git commit -m "chore(mobile): configure Vitest with RN module mocks for test environment"
+```
+
+---
+
 ### Task 11: Wire Supabase client + env validation
 
 **Files:**
@@ -1472,12 +1645,14 @@ git commit -m "chore(shared): regenerate database types after schema migrations"
 - Create: `apps/mobile/src/lib/supabase.ts`
 - Create: `apps/mobile/tests/lib/env.test.ts`
 
-- [ ] **Step 1: Install Supabase JS client + secure storage**
+- [ ] **Step 1: Install Supabase JS client + storage**
 
 Run from `apps/mobile`:
 ```bash
-pnpm add @supabase/supabase-js expo-secure-store @react-native-async-storage/async-storage
+pnpm add @supabase/supabase-js @react-native-async-storage/async-storage
 ```
+
+(Note: `expo-secure-store` was considered for token storage but `AsyncStorage` is what `@supabase/supabase-js` natively expects. Skipping secure-store keeps Phase 0 simple — Phase 4+ can revisit if RevenueCat receipts or other secrets need iOS Keychain / Android Keystore.)
 
 - [ ] **Step 2: Write the failing test for env validation**
 
@@ -1921,7 +2096,7 @@ git commit -m "feat(mobile): implement Google Sign-In with users row upsert"
 - Create: `apps/mobile/app/(app)/_layout.tsx`
 - Create: `apps/mobile/app/(app)/index.tsx`
 - Modify: `apps/mobile/app/_layout.tsx`
-- Delete: `apps/mobile/app/index.tsx` (replaced by group routes)
+- Modify: `apps/mobile/app/index.tsx` (rewritten as session-aware redirect)
 
 - [ ] **Step 1: Auth group layout**
 
@@ -2082,7 +2257,7 @@ export default function RootLayout() {
 }
 ```
 
-Delete `apps/mobile/app/index.tsx`. Add a redirect at the root by creating it again as:
+Replace `apps/mobile/app/index.tsx` with a session-aware redirect (this replaces the placeholder from Task 2):
 ```typescript
 import { Redirect } from 'expo-router'
 import { useSession } from '@/hooks/useSession'
@@ -2180,16 +2355,17 @@ function RootLayout() {
 export default Sentry.wrap(RootLayout)
 ```
 
-- [ ] **Step 4: Add a hidden test error trigger (dev-only) to verify capture**
+- [ ] **Step 4: Add a dev-only error capture button to verify Sentry**
 
-In `apps/mobile/app/(app)/index.tsx`, add a dev-only "throw test error" button below the Sign Out button:
+In `apps/mobile/app/(app)/index.tsx`, add a dev-only "throw test error" button below the Sign Out button. Uses `captureException` (NOT `nativeCrash`) so the app stays usable for the rest of the smoke test.
+
 ```typescript
 import { Sentry } from '@/monitoring/sentry'
 // ... inside Home, below sign-out button:
 {__DEV__ && (
   <Button
     size="$3"
-    onPress={() => Sentry.nativeCrash()}
+    onPress={() => Sentry.captureException(new Error('LeanBuddy Phase 0 Sentry test'))}
     theme="orange"
     marginTop="$2"
   >
@@ -2197,6 +2373,8 @@ import { Sentry } from '@/monitoring/sentry'
   </Button>
 )}
 ```
+
+**Important wizard caveat:** `npx @sentry/wizard` may have rewritten `apps/mobile/app.config.ts` and dropped our plugin entries (`expo-router`, `expo-apple-authentication`, `@react-native-google-signin/google-signin`). Open the file and verify all our plugins are still present; re-add any the wizard removed.
 
 - [ ] **Step 5: Commit**
 
@@ -2496,10 +2674,29 @@ Expected: All 3 migrations apply to production. Verify in Supabase Studio (cloud
 - [ ] **Step 3: Configure auth providers in Supabase dashboard**
 
 In the Supabase dashboard, Authentication → Providers:
-- Apple: enable, paste Service ID + Team ID + Key ID + private key (generated in Apple Developer Portal — see Apple's docs)
-- Google: enable, paste Web Client ID + Web Client Secret (generated in Google Cloud Console OAuth client)
 
-Add redirect URL `leanbuddy://auth-callback` to allowed URLs.
+**Apple — exact setup (this is where most teams get stuck):**
+1. In Apple Developer Portal → Identifiers, create a Services ID with identifier `app.leanbuddy.signin` (separate from the App ID `app.leanbuddy.mobile`).
+2. Enable "Sign In with Apple" on the Services ID. Configure with:
+   - Domain: `<YOUR_PROJECT_REF>.supabase.co`
+   - Return URL: `https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback`
+3. In Apple Developer Portal → Keys, create a new key with "Sign In with Apple" enabled, associated with the App ID. Download the `.p8` file (you can only download once).
+4. In Supabase dashboard → Authentication → Providers → Apple, paste:
+   - **Client IDs:** `app.leanbuddy.mobile` (the iOS app bundle ID) + `app.leanbuddy.signin` (the Services ID), comma-separated
+   - **Secret Key (for OAuth):** generate a JWT from your `.p8` per Supabase's docs, paste here
+   - Toggle on, save
+5. Common gotcha: if Apple Sign-In returns "invalid_client" on first attempt, the Services ID's return URL is wrong, or the Services ID isn't included in the Client IDs list.
+
+**Google — exact setup:**
+1. In Google Cloud Console → APIs & Services → Credentials, create:
+   - OAuth Web Client (used by Supabase's callback) — note Client ID + Secret
+   - OAuth iOS Client (used by mobile app for native sign-in) — note Client ID + reverse-DNS URL scheme
+   - OAuth Android Client (uses your app's SHA-1 fingerprint from `eas credentials`)
+2. In Supabase dashboard → Auth → Providers → Google, paste Web Client ID + Web Client Secret. Toggle on, save.
+3. Add Web Client ID to `.env` as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. iOS Client ID as `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
+4. In `app.config.ts`, replace the placeholder `iosUrlScheme: 'com.googleusercontent.apps.PLACEHOLDER'` with the actual reverse-DNS form of your iOS Client ID (Google Cloud Console shows it).
+
+**Redirect URL:** Add `leanbuddy://auth-callback` to Allowed Redirect URLs in Supabase Auth settings.
 
 - [ ] **Step 4: GitHub Actions workflow for migrations**
 
@@ -2582,7 +2779,7 @@ eas build --profile development --platform ios
 eas build --profile development --platform android
 ```
 
-Wait for builds (~10-20 min each on EAS free tier). Install on real devices or simulators.
+Wait for builds. **Realistic times on EAS free tier:** iOS ~15-30 min, Android ~30-60 min (queue time varies). Plan to start builds and work on something else while they run. Install on real devices or simulators when ready.
 
 - [ ] **Step 2: iOS Apple Sign-In test**
 
@@ -2649,7 +2846,7 @@ All boxes checked = Phase 0 complete:
 - [ ] `pnpm test` passes (env validation + useSession hook tests)
 - [ ] `pnpm supabase:start` brings up local Supabase
 - [ ] All 3 migrations apply cleanly via `supabase db reset`
-- [ ] All 15 tables exist with correct column types and constraints
+- [ ] All 20 tables exist with correct column types and constraints
 - [ ] RLS enabled on every table; cross-user reads blocked verified manually
 - [ ] 3 pg_cron jobs registered (verified via `SELECT * FROM cron.job;`)
 - [ ] Mobile app launches and renders Tamagui components
