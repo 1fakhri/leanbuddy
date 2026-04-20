@@ -1,0 +1,40 @@
+# Brainstorming visual companion (local only)
+.superpowers/
+
+# Node / RN / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Native
+ios/Pods/
+ios/build/
+android/.gradle/
+android/build/
+android/app/build/
+*.xcworkspace/xcuserdata/
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Build artifacts
+*.apk
+*.ipa
+*.aab
+
+# Supabase
+supabase/.branches/
+supabase/.temp/
