@@ -1534,26 +1534,18 @@ git commit -m "chore(shared): regenerate database types after schema migrations"
 - Create: `apps/mobile/tests/setup.ts`
 - Modify: `apps/mobile/package.json` (devDependencies)
 
-- [ ] **Step 1: Install Vitest dependencies**
-
-Run from `apps/mobile`:
-```bash
-pnpm add -D happy-dom react-test-renderer @types/react-test-renderer
-```
-
 **Approach:** Phase 0's test surface is *only* hook + pure-logic tests (env validator, useSession). These don't need a native renderer. We use `@testing-library/react` (DOM-based, works under happy-dom) for hook tests. Component tests against real RN are deferred to Phase 1+ when there's actual UI to test, and will use Maestro for E2E + a heavier setup at that point.
 
 This keeps Phase 0 simple and avoids the trap of stubbing `react-native` so much that `@testing-library/react-native` can't function.
 
-- [ ] **Step 2: Update Vitest dep set + swap test library**
+- [ ] **Step 1: Install test dependencies**
 
-Replace previous Step 1's install. Run from `apps/mobile`:
+Run from `apps/mobile`:
 ```bash
-pnpm remove @testing-library/react-native
 pnpm add -D happy-dom @testing-library/react @types/react-dom react-dom
 ```
 
-- [ ] **Step 3: Create vitest config**
+- [ ] **Step 2: Create vitest config**
 
 Create `apps/mobile/vitest.config.ts`:
 ```typescript
@@ -1581,14 +1573,14 @@ export default defineConfig({
 })
 ```
 
-- [ ] **Step 4: Create setup file**
+- [ ] **Step 3: Create setup file**
 
 Create `apps/mobile/tests/setup.ts`:
 ```typescript
 // happy-dom env auto-loaded by vitest config. Add custom matchers here if needed.
 ```
 
-- [ ] **Step 5: Create mock files**
+- [ ] **Step 4: Create mock files**
 
 Create `apps/mobile/tests/mocks/react-native.ts`:
 ```typescript
@@ -1637,12 +1629,12 @@ export default {
 }
 ```
 
-- [ ] **Step 6: Verify config loads (no tests yet — that's Task 11)**
+- [ ] **Step 5: Verify config loads (no tests yet — that's Task 11)**
 
 Run from `apps/mobile`: `pnpm test`
 Expected: "No test files found, exiting with code 0" or similar — confirms Vitest itself runs.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add apps/mobile/ pnpm-lock.yaml
@@ -2339,7 +2331,9 @@ Run from `apps/mobile`:
 npx @sentry/wizard@latest -i reactNative
 ```
 
-The wizard prompts for the Sentry project; select the one created in Prerequisites. It modifies `app.config.ts` and `package.json`. Verify changes look reasonable; the wizard may add an `expo-router` plugin entry — keep ours.
+The wizard prompts for the Sentry project; select the one created in Prerequisites. It modifies `app.config.ts` and `package.json`.
+
+**Important wizard caveat:** the wizard may rewrite `apps/mobile/app.config.ts` and drop our plugin entries (`expo-router`, `expo-apple-authentication`, `@react-native-google-signin/google-signin`). Open the file immediately after the wizard finishes and verify all our plugins are still present; re-add any the wizard removed.
 
 - [ ] **Step 2: Implement Sentry init wrapper**
 
@@ -2406,7 +2400,6 @@ import { Sentry } from '@/monitoring/sentry'
 )}
 ```
 
-**Important wizard caveat:** `npx @sentry/wizard` may have rewritten `apps/mobile/app.config.ts` and dropped our plugin entries (`expo-router`, `expo-apple-authentication`, `@react-native-google-signin/google-signin`). Open the file and verify all our plugins are still present; re-add any the wizard removed.
 
 - [ ] **Step 5: Commit**
 
