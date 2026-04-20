@@ -7,7 +7,6 @@
       "DOM"
     ],
     "types": [
-      "react-native",
       "vitest/globals"
     ],
     "paths": {

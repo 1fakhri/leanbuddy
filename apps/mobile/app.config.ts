@@ -19,8 +19,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
-    // expo-apple-authentication — added in Phase 2 (auth)
-    // '@react-native-google-signin/google-signin' — added in Phase 2 (auth)
+    // 'expo-apple-authentication', // Task 13 — uncomment when expo-apple-authentication is installed
+    // ['@react-native-google-signin/google-signin', { iosUrlScheme: 'com.googleusercontent.apps.PLACEHOLDER' }], // Task 14 — replace PLACEHOLDER with reverse-DNS iOS client ID, then uncomment
   ],
   experiments: {
     typedRoutes: true,
