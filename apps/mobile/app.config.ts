@@ -15,7 +15,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'app.leanbuddy.mobile',
-    edgeToEdgeEnabled: true,
+    // edgeToEdgeEnabled was added in Expo SDK 53; we're on SDK 52. Edge-to-edge
+    // is enabled by default with newArchEnabled+SDK52 anyway. Re-add when SDK
+    // bumps in a later phase if explicit config is needed.
   },
   plugins: [
     'expo-router',
