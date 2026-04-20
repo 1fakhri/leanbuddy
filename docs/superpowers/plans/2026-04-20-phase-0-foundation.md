@@ -301,7 +301,6 @@ Replace `apps/mobile/package.json`:
   },
   "devDependencies": {
     "@types/react": "~18.3.12",
-    "@testing-library/react-native": "^12.8.1",
     "vitest": "^2.1.5",
     "typescript": "5.6.3"
   }
@@ -1170,7 +1169,7 @@ Expected: All packages still pass.
 
 ```bash
 git add supabase/migrations/ packages/shared/src/types/
-git commit -m "feat(supabase): create initial schema with all 15 v1 tables"
+git commit -m "feat(supabase): create initial schema with all 20 v1 tables"
 ```
 
 ### Task 8: Create RLS policies migration
@@ -1341,13 +1340,22 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  -- Insert the public.users shadow row (idempotent). auth_provider may be
-  -- updated by the client's upsert with the actual provider value.
+  -- Insert the public.users shadow row (idempotent). The client-side upsert
+  -- (in auth.ts) corrects auth_provider after sign-in completes; this trigger
+  -- just ensures a row exists so companion-table seeds below succeed even
+  -- when the client crashes between auth and the upsert.
+  -- Note: CHECK constraint allows only 'apple'/'google'. We default to 'apple'
+  -- when the provider isn't one of those (e.g., email/password test users
+  -- created in Supabase Studio register as provider='email').
   INSERT INTO public.users (id, email, auth_provider)
   VALUES (
     NEW.id,
     NEW.email,
-    COALESCE(NEW.raw_app_meta_data->>'provider', 'apple')
+    CASE
+      WHEN NEW.raw_app_meta_data->>'provider' IN ('apple', 'google')
+        THEN NEW.raw_app_meta_data->>'provider'
+      ELSE 'apple'
+    END
   )
   ON CONFLICT (id) DO NOTHING;
 
@@ -1533,7 +1541,19 @@ Run from `apps/mobile`:
 pnpm add -D happy-dom react-test-renderer @types/react-test-renderer
 ```
 
-- [ ] **Step 2: Create vitest config**
+**Approach:** Phase 0's test surface is *only* hook + pure-logic tests (env validator, useSession). These don't need a native renderer. We use `@testing-library/react` (DOM-based, works under happy-dom) for hook tests. Component tests against real RN are deferred to Phase 1+ when there's actual UI to test, and will use Maestro for E2E + a heavier setup at that point.
+
+This keeps Phase 0 simple and avoids the trap of stubbing `react-native` so much that `@testing-library/react-native` can't function.
+
+- [ ] **Step 2: Update Vitest dep set + swap test library**
+
+Replace previous Step 1's install. Run from `apps/mobile`:
+```bash
+pnpm remove @testing-library/react-native
+pnpm add -D happy-dom @testing-library/react @types/react-dom react-dom
+```
+
+- [ ] **Step 3: Create vitest config**
 
 Create `apps/mobile/vitest.config.ts`:
 ```typescript
@@ -1546,49 +1566,38 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
-    server: {
-      deps: {
-        inline: ['react-native', 'expo-modules-core'],
-      },
-    },
   },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      // Stub native-only modules at test time
+      // Mock native-only modules so hooks that *import* them indirectly don't crash on load.
+      // Hooks themselves are tested with @testing-library/react under happy-dom.
       'react-native': path.resolve(__dirname, './tests/mocks/react-native.ts'),
-      'expo-apple-authentication': path.resolve(
-        __dirname,
-        './tests/mocks/expo-apple-authentication.ts',
-      ),
-      '@react-native-google-signin/google-signin': path.resolve(
-        __dirname,
-        './tests/mocks/google-signin.ts',
-      ),
-      '@react-native-async-storage/async-storage': path.resolve(
-        __dirname,
-        './tests/mocks/async-storage.ts',
-      ),
+      'expo-apple-authentication': path.resolve(__dirname, './tests/mocks/expo-apple-authentication.ts'),
+      '@react-native-google-signin/google-signin': path.resolve(__dirname, './tests/mocks/google-signin.ts'),
+      '@react-native-async-storage/async-storage': path.resolve(__dirname, './tests/mocks/async-storage.ts'),
     },
   },
 })
 ```
 
-- [ ] **Step 3: Create setup file**
+- [ ] **Step 4: Create setup file**
 
 Create `apps/mobile/tests/setup.ts`:
 ```typescript
-import '@testing-library/react-native/extend-expect'
+// happy-dom env auto-loaded by vitest config. Add custom matchers here if needed.
 ```
 
-- [ ] **Step 4: Create mock files**
+- [ ] **Step 5: Create mock files**
 
 Create `apps/mobile/tests/mocks/react-native.ts`:
 ```typescript
-// Minimal RN surface for tests — extend as needed.
-export const Platform = { OS: 'ios', select: <T>(o: { ios?: T; android?: T; default?: T }) => o.ios ?? o.default }
-export const View = ({ children }: { children?: unknown }) => children as never
-export const Text = ({ children }: { children?: unknown }) => children as never
+// Minimal RN surface stub. Hooks under test don't render — they only need
+// the module to resolve cleanly at import time.
+export const Platform = {
+  OS: 'ios',
+  select: <T>(o: { ios?: T; android?: T; default?: T }) => o.ios ?? o.default,
+}
 export const useColorScheme = () => 'light' as const
 ```
 
@@ -1597,7 +1606,11 @@ Create `apps/mobile/tests/mocks/expo-apple-authentication.ts`:
 export const AppleAuthenticationScope = { FULL_NAME: 0, EMAIL: 1 }
 export const AppleAuthenticationButtonType = { SIGN_IN: 0 }
 export const AppleAuthenticationButtonStyle = { BLACK: 0 }
-export const signInAsync = async () => ({ identityToken: 'mock-token', email: 'mock@example.com', fullName: { givenName: 'Mock' } })
+export const signInAsync = async () => ({
+  identityToken: 'mock-token',
+  email: 'mock@example.com',
+  fullName: { givenName: 'Mock' },
+})
 export const AppleAuthenticationButton = () => null
 ```
 
@@ -1624,16 +1637,16 @@ export default {
 }
 ```
 
-- [ ] **Step 5: Verify config loads (no tests yet — that's Task 11)**
+- [ ] **Step 6: Verify config loads (no tests yet — that's Task 11)**
 
 Run from `apps/mobile`: `pnpm test`
 Expected: "No test files found, exiting with code 0" or similar — confirms Vitest itself runs.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add apps/mobile/
-git commit -m "chore(mobile): configure Vitest with RN module mocks for test environment"
+git add apps/mobile/ pnpm-lock.yaml
+git commit -m "chore(mobile): configure Vitest with happy-dom + @testing-library/react for hook tests"
 ```
 
 ---
@@ -1773,7 +1786,7 @@ git commit -m "feat(mobile): add typed env loader and Supabase client"
 Create `apps/mobile/tests/hooks/useSession.test.tsx`:
 ```typescript
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react-native'
+import { renderHook, waitFor } from '@testing-library/react'
 
 const mockGetSession = vi.fn()
 const mockOnAuthStateChange = vi.fn()
@@ -1966,7 +1979,23 @@ export async function signInWithApple(): Promise<AppleSignInResult> {
 }
 ```
 
-- [ ] **Step 3: Create the auth barrel**
+- [ ] **Step 3: Create a stub for Google sign-in (will be filled in Task 14)**
+
+To keep the auth barrel typecheck-green now (so this commit doesn't break CI), create a stub `google.ts` that compiles but does nothing useful yet.
+
+Create `apps/mobile/src/lib/auth/google.ts`:
+```typescript
+// Stub — real implementation lands in Task 14.
+export interface GoogleSignInResult {
+  ok: boolean
+  error?: string
+}
+export async function signInWithGoogle(): Promise<GoogleSignInResult> {
+  return { ok: false, error: 'Google sign-in not yet implemented (Task 14)' }
+}
+```
+
+- [ ] **Step 4: Create the auth barrel**
 
 Create `apps/mobile/src/lib/auth/index.ts`:
 ```typescript
@@ -1980,19 +2009,22 @@ export async function signOut(): Promise<void> {
 }
 ```
 
-(Note: `./google` will be created in Task 14 — typecheck will fail until then. We'll defer the typecheck verification step until Task 14 lands.)
+- [ ] **Step 5: Verify typecheck**
 
-- [ ] **Step 4: Commit (without verifying typecheck — it's a known gap until Task 14)**
+Run: `pnpm typecheck`
+Expected: PASS — Apple sign-in works, Google is stubbed.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add apps/mobile/
-git commit -m "feat(mobile): implement Apple Sign-In with users row upsert"
+git commit -m "feat(mobile): implement Apple Sign-In + stub Google for auth barrel"
 ```
 
-### Task 14: Implement Google Sign-In
+### Task 14: Implement Google Sign-In (replace stub from Task 13)
 
 **Files:**
-- Create: `apps/mobile/src/lib/auth/google.ts`
+- Modify: `apps/mobile/src/lib/auth/google.ts` (replace stub from Task 13)
 
 - [ ] **Step 1: Install Google Sign-In**
 
@@ -2003,7 +2035,7 @@ pnpm add @react-native-google-signin/google-signin
 
 - [ ] **Step 2: Implement Google sign-in**
 
-Create `apps/mobile/src/lib/auth/google.ts`:
+Replace `apps/mobile/src/lib/auth/google.ts` (overwriting the Task 13 stub):
 ```typescript
 import {
   GoogleSignin,
