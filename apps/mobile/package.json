@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@leanbuddy/shared": "workspace:*",
+    "@react-native-async-storage/async-storage": "^3.0.2",
+    "@supabase/supabase-js": "^2.104.0",
     "expo": "~52.0.0",
     "expo-constants": "~17.0.0",
     "expo-linking": "~7.0.0",
@@ -26,7 +28,8 @@
     "react-native-gesture-handler": "~2.20.0",
     "react-native-reanimated": "~3.16.0",
     "react-native-safe-area-context": "~4.12.0",
-    "react-native-screens": "~4.1.0"
+    "react-native-screens": "~4.1.0",
+    "react-native-url-polyfill": "^3.0.0"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",
