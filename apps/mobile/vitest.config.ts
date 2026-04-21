@@ -7,6 +7,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    // Pre-Task-11 there are no test files; Vitest 2.x exits 1 by default
+    // when no tests match. CI shouldn't fail on a clean repo with no tests.
+    passWithNoTests: true,
   },
   resolve: {
     alias: {
