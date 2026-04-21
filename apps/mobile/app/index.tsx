@@ -1,10 +1,15 @@
-import { Text, View } from 'react-native'
+import { useSession } from '@/hooks/useSession'
+import { Redirect } from 'expo-router'
+import { ActivityIndicator, View } from 'react-native'
 
 export default function Index() {
-  return (
-    <View className="flex-1 items-center justify-center bg-brand-paper p-4">
-      <Text className="text-2xl font-bold text-brand-ink">LeanBuddy</Text>
-      <Text className="mt-2 text-base text-brand-ink/60">Phase 0 — foundation in progress</Text>
-    </View>
-  )
+  const { session, loading } = useSession()
+  if (loading) {
+    return (
+      <View className="flex-1 items-center justify-center bg-brand-paper">
+        <ActivityIndicator />
+      </View>
+    )
+  }
+  return session ? <Redirect href="/(app)" /> : <Redirect href="/(auth)/welcome" />
 }
