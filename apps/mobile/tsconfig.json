@@ -2,17 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-native",
-    "lib": [
-      "ESNext",
-      "DOM"
-    ],
-    "types": [
-      "vitest/globals"
-    ],
+    "lib": ["ESNext", "DOM"],
+    "types": ["vitest/globals"],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
@@ -25,8 +18,5 @@
     "expo-env.d.ts",
     "nativewind-env.d.ts"
   ],
-  "exclude": [
-    "node_modules",
-    ".expo"
-  ]
+  "exclude": ["node_modules", ".expo"]
 }
