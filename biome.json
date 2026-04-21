@@ -13,7 +13,8 @@
       "supabase/.temp",
       ".superpowers/**",
       "apps/mobile/expo-env.d.ts",
-      "apps/mobile/nativewind-env.d.ts"
+      "apps/mobile/nativewind-env.d.ts",
+      "packages/shared/dist"
     ]
   },
   "organizeImports": { "enabled": true },
