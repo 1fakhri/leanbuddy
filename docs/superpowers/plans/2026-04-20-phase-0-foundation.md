@@ -2,11 +2,22 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Stand up the technical foundation: pnpm monorepo, mobile app skeleton (Expo + RN + Tamagui + Expo Router), Supabase backend with the full v1 schema + RLS policies + pure-SQL pg_cron jobs, auth (Apple + Google sign-in), monitoring (Sentry + PostHog), RevenueCat scaffolded (no products yet), and CI/CD (GitHub Actions + EAS Build). End-state demo: install app → sign in (Apple or Google) → see "Welcome {name}" → sign out.
+**Goal:** Stand up the technical foundation: pnpm monorepo, mobile app skeleton (Expo + RN + NativeWind + Expo Router), Supabase backend with the full v1 schema + RLS policies + pure-SQL pg_cron jobs, auth (Apple + Google sign-in), monitoring (Sentry + PostHog), RevenueCat scaffolded (no products yet), and CI/CD (GitHub Actions + EAS Build). End-state demo: install app → sign in (Apple or Google) → see "Welcome {name}" → sign out.
 
 **Architecture:** pnpm monorepo with `apps/mobile` (Expo + RN), `packages/shared` (types/utils that need to live in both client and server), `supabase/` (schema migrations + edge function scaffolding). All client→DB access goes through Supabase Auth (RLS-secured); Edge Functions (Phase 3+) will use service role for LLM proxy and Pro-tier gating. Mobile app deployed via EAS for preview builds on PRs.
 
-**Tech Stack:** React Native (Expo SDK 52+), TypeScript (strict), Tamagui (styling + animations), Expo Router (file-based routing), Supabase (Postgres + Auth + Storage + Edge Functions, all CLI-managed), `expo-apple-authentication`, `@react-native-google-signin/google-signin`, `react-native-purchases` (RevenueCat), `@sentry/react-native`, `posthog-react-native`, GitHub Actions, EAS Build, pnpm workspaces, Vitest, `@testing-library/react-native`, Biome (lint + format).
+**Tech Stack:** React Native (Expo SDK 52+), TypeScript (strict), **NativeWind v4** (Tailwind for React Native — chosen over Tamagui after Task 3 review surfaced 2.0-rc type-suppression debt), Expo Router (file-based routing), Supabase (Postgres + Auth + Storage + Edge Functions, all CLI-managed), `expo-apple-authentication`, `@react-native-google-signin/google-signin`, `react-native-purchases` (RevenueCat), `@sentry/react-native`, `posthog-react-native`, GitHub Actions, EAS Build, pnpm workspaces, Vitest, `@testing-library/react`, Biome (lint + format).
+
+> **STYLING NOTE FOR ALL FUTURE TASKS:** This plan was originally written for Tamagui. After Task 3 review, the project switched to NativeWind v4. When you encounter `import { YStack, H1, H2, Paragraph, Button, Spinner, TamaguiProvider } from 'tamagui'` anywhere below, **translate to NativeWind**:
+> - `<YStack flex={1} alignItems="center" justifyContent="center" padding="$N">` → `<View className="flex-1 items-center justify-center p-N">`
+> - `<H1>` → `<Text className="text-3xl font-bold">`
+> - `<H2>` → `<Text className="text-2xl font-bold">`
+> - `<Paragraph theme="alt2">` → `<Text className="text-slate-500 dark:text-slate-400">`
+> - `<Button size="$5" theme="active">` → `<Pressable className="rounded-xl bg-slate-900 px-6 py-3"><Text className="text-white">...</Text></Pressable>`
+> - `<Spinner>` → `<ActivityIndicator>` from `react-native`
+> - `<TamaguiProvider>` → not needed (NativeWind has no provider; just `import '../global.css'` in root layout, already done in Task 3)
+>
+> Tap dimensions/spacing scale: Tamagui `$1=4`, `$2=8`, `$3=12`, `$4=16`, `$5=20`, `$6=24`. NativeWind: `1=4px, 2=8px, 3=12px, 4=16px, 5=20px, 6=24px` — same scale.
 
 **Spec reference:** `docs/superpowers/specs/2026-04-20-leanbuddy-design.md`
 

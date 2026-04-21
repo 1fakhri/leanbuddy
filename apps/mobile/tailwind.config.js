@@ -5,6 +5,10 @@ module.exports = {
     './src/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset')],
+  // Use class-based dark mode so Phase 2 can wire a manual toggle without
+  // refactoring the config; matches `prefers-color-scheme` behavior when no
+  // `dark` class is present on the root.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
