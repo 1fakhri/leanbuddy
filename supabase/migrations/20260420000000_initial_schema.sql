@@ -60,7 +60,8 @@ CREATE TABLE public.mascot_state (
     CHECK (active_mascot_id IN ('bud', 'peach', 'zen', 'mochi', 'grems')),
   level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1 AND level <= 50),
   xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),
-  unlocked_mascots TEXT[] NOT NULL DEFAULT ARRAY['bud', 'peach', 'zen']::TEXT[],
+  unlocked_mascots TEXT[] NOT NULL DEFAULT ARRAY['bud', 'peach', 'zen']::TEXT[]
+    CHECK (unlocked_mascots <@ ARRAY['bud', 'peach', 'zen', 'mochi', 'grems']::TEXT[]),
   unlocked_cosmetics JSONB NOT NULL DEFAULT '{}'::jsonb,
   last_switched_at TIMESTAMPTZ
 );
@@ -120,9 +121,21 @@ CREATE TABLE public.health_sync_log (
   source TEXT NOT NULL CHECK (source IN ('apple_health', 'health_connect')),
   data_kind TEXT NOT NULL CHECK (data_kind IN ('steps', 'workout', 'weight')),
   external_id TEXT,                                    -- to dedup against repeated imports
-  payload JSONB NOT NULL,
-  UNIQUE (user_id, source, data_kind, external_id)
+  payload JSONB NOT NULL
 );
+-- Dedup: when external_id is provided, prevent exact dupes.
+CREATE UNIQUE INDEX idx_health_sync_log_dedup_with_id
+  ON public.health_sync_log (user_id, source, data_kind, external_id)
+  WHERE external_id IS NOT NULL;
+-- IMMUTABLE helper so the partial index below can bucket by UTC day.
+CREATE OR REPLACE FUNCTION public.tstz_to_utc_date(ts TIMESTAMPTZ)
+  RETURNS DATE LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
+  AS $$ SELECT (ts AT TIME ZONE 'UTC')::date $$;
+-- Dedup fallback: when external_id is NULL, allow only one row per (user, source, kind, UTC day).
+-- Date bucketing prevents true duplicates while still letting the same kind sync once per day.
+CREATE UNIQUE INDEX idx_health_sync_log_dedup_no_id
+  ON public.health_sync_log (user_id, source, data_kind, public.tstz_to_utc_date(synced_at))
+  WHERE external_id IS NULL;
 
 -- ===========================================================================
 -- GAMIFICATION
@@ -260,6 +273,9 @@ CREATE TABLE public.subscriptions (
   region_pricing_tier TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX idx_subscriptions_pro_trial_expires
+  ON public.subscriptions (expires_at)
+  WHERE tier = 'pro_trial';
 
 CREATE TABLE public.llm_usage_daily (
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -277,3 +293,28 @@ CREATE INDEX idx_llm_usage_day ON public.llm_usage_daily (day, user_id);
 INSERT INTO public.level_thresholds (level, xp_required)
 SELECT lvl, (50 * lvl * lvl)::INTEGER  -- level 1 = 50, level 10 = 5000, level 50 = 125000
 FROM generate_series(1, 50) AS lvl;
+
+-- ===========================================================================
+-- ENABLE ROW LEVEL SECURITY on all tables (zero-access default).
+-- Policies that grant access are added in migration 1 (Task 8).
+-- ===========================================================================
+ALTER TABLE public.users                     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles                  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notification_preferences  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mascot_state              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.meals                     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.exercises                 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.weights                   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.health_sync_log           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.daily_quests              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quest_completions         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.streaks                   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.streak_freeze_log         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.level_thresholds          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mascot_chat_messages      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cached_mascot_reactions   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.calorie_targets           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.weekly_insights           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.safety_flags              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscriptions             ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.llm_usage_daily           ENABLE ROW LEVEL SECURITY;
