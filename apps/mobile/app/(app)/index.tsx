@@ -1,5 +1,6 @@
 import { useSession } from '@/hooks/useSession'
 import { signOut } from '@/lib/auth'
+import { Sentry } from '@/monitoring/sentry'
 import { Pressable, Text, View } from 'react-native'
 
 export default function Home() {
@@ -17,6 +18,14 @@ export default function Home() {
       >
         <Text className="text-base font-semibold text-white">Sign out</Text>
       </Pressable>
+      {__DEV__ && (
+        <Pressable
+          onPress={() => Sentry.captureException(new Error('LeanBuddy Phase 0 Sentry test'))}
+          className="mt-2 rounded-xl bg-orange-500 px-6 py-3 active:opacity-80"
+        >
+          <Text className="text-base font-semibold text-white">Trigger test error (dev only)</Text>
+        </Pressable>
+      )}
     </View>
   )
 }
