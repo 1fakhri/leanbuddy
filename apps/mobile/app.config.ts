@@ -22,7 +22,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     'expo-apple-authentication',
-    // ['@react-native-google-signin/google-signin', { iosUrlScheme: 'com.googleusercontent.apps.PLACEHOLDER' }], // Task 14 — replace PLACEHOLDER with reverse-DNS iOS client ID, then uncomment
+    [
+      '@react-native-google-signin/google-signin',
+      {
+        // Replace with reverse-DNS iOS Client ID from Google Cloud Console.
+        // E.g., if iOS Client ID is "123-abc.apps.googleusercontent.com",
+        // this is "com.googleusercontent.apps.123-abc".
+        iosUrlScheme: 'com.googleusercontent.apps.PLACEHOLDER',
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,
