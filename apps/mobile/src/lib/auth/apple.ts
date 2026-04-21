@@ -24,7 +24,7 @@ export async function signInWithApple(): Promise<AppleSignInResult> {
       return { ok: false, error: 'No identity token returned by Apple' }
     }
 
-    const { error } = await supabase.auth.signInWithIdToken({
+    const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'apple',
       token: credential.identityToken,
     })
@@ -33,9 +33,8 @@ export async function signInWithApple(): Promise<AppleSignInResult> {
 
     // Insert public.users row (idempotent — onConflict ignored).
     // Email may be a relay address or null (Apple "Hide My Email").
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    // Use the user from signInWithIdToken's response directly — no extra round-trip.
+    const user = data.user
     if (user) {
       const isRelay = user.email?.includes('@privaterelay.appleid.com') ?? false
       const { error: profileError } = await supabase.from('users').upsert(
@@ -52,7 +51,14 @@ export async function signInWithApple(): Promise<AppleSignInResult> {
 
     return { ok: true }
   } catch (e) {
-    if (e instanceof Error && e.message.includes('canceled')) {
+    // Use the SDK's stable error code (ERR_REQUEST_CANCELED) instead of message
+    // string-matching — message text varies across iOS versions ("canceled" vs "cancelled").
+    if (
+      e != null &&
+      typeof e === 'object' &&
+      'code' in e &&
+      (e as { code: string }).code === 'ERR_REQUEST_CANCELED'
+    ) {
       return { ok: false, error: 'User canceled' }
     }
     return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' }
