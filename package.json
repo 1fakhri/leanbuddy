@@ -12,13 +12,14 @@
     "format": "biome format --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "supabase:start": "pnpm dlx supabase start",
-    "supabase:stop": "pnpm dlx supabase stop",
-    "supabase:reset": "pnpm dlx supabase db reset",
-    "supabase:gen-types": "pnpm dlx supabase gen types typescript --local > packages/shared/src/types/database.ts"
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:reset": "supabase db reset",
+    "supabase:gen-types": "supabase gen types typescript --local > packages/shared/src/types/database.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
+    "supabase": "^2.93.0",
     "typescript": "5.6.3"
   }
 }
