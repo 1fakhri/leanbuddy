@@ -6,11 +6,14 @@
       ".expo",
       "dist",
       "ios/Pods",
+      "ios/build",
       "android/build",
       "android/app/build",
       "supabase/.branches",
       "supabase/.temp",
-      ".superpowers"
+      ".superpowers/**",
+      "apps/mobile/expo-env.d.ts",
+      "apps/mobile/nativewind-env.d.ts"
     ]
   },
   "organizeImports": { "enabled": true },
