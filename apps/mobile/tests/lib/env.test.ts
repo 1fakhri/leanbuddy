@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 describe('env', () => {
   beforeEach(() => {
     vi.resetModules()
+  })
+
+  afterEach(() => {
+    // Prevent leftover mutations from leaking into other test files that
+    // might transitively import env.ts later in the run.
+    process.env.EXPO_PUBLIC_SUPABASE_URL = undefined
+    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = undefined
   })
 
   it('throws when EXPO_PUBLIC_SUPABASE_URL is missing', async () => {
