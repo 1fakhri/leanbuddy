@@ -4,6 +4,7 @@
 **Phase 0 status:** 23/24 tasks complete. Only Task 23 (E2E smoke test on real devices) remains.
 **Spec ref:** [`docs/superpowers/specs/2026-04-20-leanbuddy-design.md`](superpowers/specs/2026-04-20-leanbuddy-design.md)
 **Plan ref:** [`docs/superpowers/plans/2026-04-20-phase-0-foundation.md`](superpowers/plans/2026-04-20-phase-0-foundation.md)
+**Step-by-step setup guides per platform:** [`docs/setup/`](setup/README.md) (one .md per platform — Apple, Google, Sentry, PostHog, EAS, GitHub, RevenueCat)
 
 This is the running checklist of every external credential needed to finish Phase 0 (Task 23 smoke test) and run real auth flows. Tick boxes as you provision each one. **Never commit any of these values** — `.env.local`, `apps/mobile/.env`, and `supabase/.env.local` are all gitignored.
 
