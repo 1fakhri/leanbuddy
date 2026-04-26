@@ -4,6 +4,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'LeanBuddy',
   slug: 'leanbuddy',
+  owner: 'leanbuddy',
   version: '0.0.1',
   orientation: 'portrait',
   scheme: 'leanbuddy',
@@ -37,6 +38,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     router: { origin: false },
-    eas: { projectId: 'PLACEHOLDER_AT_EAS_INIT' },
+    eas: { projectId: 'ea45349f-732e-4413-8a45-32f1ded919b3' },
   },
 })
